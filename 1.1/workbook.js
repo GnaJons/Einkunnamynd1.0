@@ -30,6 +30,13 @@ presets.home=starter('Heimilisfræði',[['Verklag',40],['Lífshættir',40],['Men
 presets.design=starter('Hönnun og smíði',[['Verklag',40],['Sköpun, hönnun og tækni',40],['Menning og umhverfi',20]]);
 presets.textile=starter('Textílmennt',[['Verklag',40],['Sköpun, hönnun og tækni',40],['Menning og umhverfi',20]]);
 function initial(key='math'){return {version:1,subjectKey:key,subject:presets[key].subject,school:'',grade:'10. bekkur',year:'2026–2027',students:48,rounding:0,categories:clone(presets[key].categories)};}
+const validDelta = value => Number.isFinite(value) && value >= 0.5 && value <= 5 && Number.isInteger(value * 2);
+function halfStepFormula(ref, min=1, max=10){
+ return `IF(ISNUMBER(${ref}),AND(${ref}>=${min},${ref}<=${max},MOD(${ref},0.5)=0),FALSE)`;
+}
+function halfStepValidation(range, min, max, error){
+ return {range, type:'custom', formula:halfStepFormula(range.split(':')[0], min, max), error};
+}
 function validate(s){
  const e=[]; const str=(x,n)=>typeof x==='string'&&x.trim().length>0&&x.length<=n&&!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(x);
  if(!s||s.version!==1)return ['Óþekkt snið stillingaskrár.'];
@@ -51,7 +58,7 @@ function validate(s){
    taskCount++; if(!str(t.name,100)||!str(t.period,60))e.push(`Flokkur ${i+1}, verkefni ${j+1}: skráðu heiti og tímabil.`);periods.add(typeof t.period==='string'?t.period.trim():t.period);
    if(!Number.isFinite(t.weight)||t.weight<=0||t.weight>1000)e.push(`Verkefni ${j+1} í flokki ${i+1}: vægispunktar þurfa að vera stærri en 0 og mest 1000.`);
    if(!Array.isArray(t.mods)||t.mods.length>3){e.push('Mest þrjár lokið/ólokið viðbætur á verkefni.');return;}
-   for(const m of t.mods)if(!str(m.name,60)||!Number.isFinite(m.delta)||m.delta<=0||m.delta>5)e.push('Viðbætur þurfa heiti og jákvætt gildi, mest 5.');
+   for(const m of t.mods)if(!str(m.name,60)||!validDelta(m.delta))e.push('Viðbætur þurfa heiti og gildi frá 0,5 til 5 í hálfum skrefum.');
   });
  });
  if(taskCount>60)e.push('Mest 60 verkefni í einu skjali.');
@@ -92,7 +99,7 @@ function model(s){
  const helperColumns = new Map();
  function aggregate(sh, row, terms, operation){
   const expression = xs => operation==='SUM' ? sum(xs) : 'OR('+xs.join(',')+')';
-  if(terms.length <= 8) return expression(terms);
+  if(terms.length <= 8 && expression(terms).length < 1400) return expression(terms);
   if(!helperColumns.has(sh))helperColumns.set(sh,new Map());
   const next = helperColumns.get(sh);
   const start = sh===profile ? periods.length+5 : n+7;
@@ -113,7 +120,8 @@ function model(s){
   const badw=ts.map(t=>`OR(NOT(ISNUMBER(${w(t)})),${w(t)}<=0)`);
   const numer=aggregate(groups,r,ts.map((t,i)=>`IF(ISNUMBER(${vals[i]}),${vals[i]}*${w(t)},0)`),'SUM');
   const denom=aggregate(groups,r,ts.map((t,i)=>`IF(ISNUMBER(${vals[i]}),${w(t)},0)`),'SUM');
-  return `IF(${aggregate(groups,r,badw,'OR')},"Ógilt vægi",IF(${aggregate(groups,r,invalid,'OR')},"Ógild skráning",IF(COUNT(${vals.join(',')})=0,"",(${numer})/(${denom}))))`;
+  const roundedMean=`ROUND((${numer})/(${denom}),0)`;
+  return `IF(${aggregate(groups,r,badw,'OR')},"Ógilt vægi",IF(${aggregate(groups,r,invalid,'OR')},"Ógild skráning",IF(COUNT(${vals.join(',')})=0,"",${roundedMean})))`;
  }
  // One authoritative settings sheet. Assignments and category names feed the other tabs.
  settings.widths={1:42,2:18,3:25,4:35,5:18,6:20,7:20,8:20,9:20,10:20};
@@ -129,15 +137,15 @@ function model(s){
  const sh=['Verkefni','Vægispunktar','Námsflokkur','Tímabil','Viðbót 1','± gildi','Viðbót 2','± gildi','Viðbót 3','± gildi'];
  sh.forEach((v,i)=>put(settings,taskStart-1,i+1,v,'header'));settings.heights[taskStart-1]=32;
  const linkedRows=new Map();
- tasks.forEach(t=>{const first=t.linkId?linkedRows.get(t.linkId):null;if(first)f(settings,t.srow,1,`A${first}`,'body');else put(settings,t.srow,1,t.name,'input');if(t.linkId&&!first)linkedRows.set(t.linkId,t.srow);put(settings,t.srow,2,t.weight,'inputGrade');f(settings,t.srow,3,catName(t.ci),'body');put(settings,t.srow,4,t.period,'body');for(let j=0;j<t.mods.length;j++){put(settings,t.srow,5+j*2,t.mods[j].name,'input');put(settings,t.srow,6+j*2,t.mods[j].delta,'inputGrade');settings.validations.push({range:`${col(6+j*2)}${t.srow}`,type:'decimal',min:0.01,max:5});}});
+ tasks.forEach(t=>{const first=t.linkId?linkedRows.get(t.linkId):null;if(first)f(settings,t.srow,1,`A${first}`,'body');else put(settings,t.srow,1,t.name,'input');if(t.linkId&&!first)linkedRows.set(t.linkId,t.srow);put(settings,t.srow,2,t.weight,'inputGrade');f(settings,t.srow,3,catName(t.ci),'body');put(settings,t.srow,4,t.period,'body');for(let j=0;j<t.mods.length;j++){put(settings,t.srow,5+j*2,t.mods[j].name,'input');put(settings,t.srow,6+j*2,t.mods[j].delta,'inputGrade');settings.validations.push(halfStepValidation(`${col(6+j*2)}${t.srow}`,0.5,5,'Veldu gildi frá 0,5 til 5 í hálfum skrefum.'));}});
  settings.validations.push({range:`B${taskStart}:B${taskStart+tasks.length-1}`,type:'decimal',min:0.000001,max:1000});
  let nr=taskStart+tasks.length+2;
  [
  'Notkun: Skráðu nöfn og einkunnir í gula reiti á Skráning. Veldu nemendanúmer á Einkunnamynd til að sjá og prenta yfirlit hans.',
- 'Einkunnakvarði: 1–10. Auður reitur merkir að mat vanti. Núll og texti eru ógild einkunn. Nöfn eru skráð einu sinni.',
- 'Flokkseinkunn er vegið meðaltal skráðra verkefna innan flokks. Vægispunktar verkefna gilda aðeins innan viðkomandi flokks.',
+ 'Skráðu verkefnaeinkunnir frá 1 til 10 í heilum eða hálfum tölum. Auður reitur merkir að mat vanti.',
+ 'Flokkseinkunn er vegið meðaltal skráðra verkefna í flokknum, námundað að næstu heilu tölu. Hálf tala námundast upp.',
  'Núverandi meðaltal notar þá flokka sem hafa skráða einkunn og endurvægir þá. Það er bráðabirgðamat meðan verkefni vantar.',
- 'Lokaeinkunn birtist þegar verkefni og viðbætur í flokkum með jákvætt vægi eru skráð. Hún notar flokkavægi og er námunduð að heilli tölu. Flokkar með 0% vægi hafa ekki áhrif á lokaeinkunn.',
+ 'Lokaeinkunn birtist þegar verkefni og viðbætur í flokkum með jákvætt vægi eru skráð. Heilu flokkseinkunnirnar eru vegnar eftir hlutfalli hvers flokks. Niðurstaðan er námunduð að næstu heilu tölu. Flokkar með 0% vægi hafa ekki áhrif á lokaeinkunn.',
  'Viðbót: Lokið hækkar verkefniseinkunn og Ólokið lækkar hana um ± gildið. Verkefnið bíður útreiknings þar til allar viðbætur þess eru skráðar. Einkunn helst á bilinu 1–10.',
  'Tímabilsreitur á Einkunnamynd birtist þegar öll verkefni í viðkomandi flokki á því tímabili hafa verið skráð. Strik merkir að ekkert verkefni tilheyri reitnum.',
  'Heiti flokka og leiðbeinandi vægi fyrir 10. bekk 2026–2027 koma úr innsendu skjali um leiðbeinandi vægi. Sum löng heiti eru stytt. Kennari aðlagar sniðið sínum árgangi. Verkefni eru valin af kennara.',
@@ -148,7 +156,7 @@ function model(s){
  // Entry: three identity columns followed by base marks, optional completion modifiers and effective results.
  entry.widths={1:6,2:28,3:18};for(let i=4;i<inputCol;i++)entry.widths[i]=18;
  merge(entry,2,1,Math.max(8,inputCol-1),'Skráning námsmats','title');entry.heights[2]=28;
- note(entry,3,1,Math.max(8,inputCol-1),'Skráðu nöfn, námskrá og einkunnir í gula reiti. Breyttu vægi á Stillingar. Litir fylgja skráðum einkunnum.');
+ note(entry,3,1,Math.max(8,inputCol-1),'Skráðu nöfn, námskrá og verkefnaeinkunnir í gula reiti. Notaðu heilar eða hálfar tölur frá 1 til 10.');
  put(entry,5,1,'Vægi');put(entry,6,2,'Námsflokkur','muted');
  ['Nr.','Nemandi','Námskrá'].forEach((v,i)=>put(entry,7,i+1,v,'header'));entry.heights[7]=55;
  for(const t of tasks){
@@ -156,7 +164,7 @@ function model(s){
   t.mods.forEach((m,j)=>{f(entry,7,m.col,`${tc}&CHAR(10)&${q('Stillingar',`$${col(5+j*2)}$${t.srow}`)}`,'header');});
   if(t.mods.length)f(entry,7,t.result,`${tc}&CHAR(10)&"Reiknuð einkunn"`,'header');
   f(entry,5,t.result,q('Stillingar',`$B$${t.srow}`),'grade');
-  entry.validations.push({range:`${col(t.base)}8:${col(t.base)}${end}`,type:'decimal',min:1,max:10});entry.gradeRanges.push(`${col(t.base)}8:${col(t.base)}${end}`);
+  entry.validations.push(halfStepValidation(`${col(t.base)}8:${col(t.base)}${end}`,1,10,'Skráðu heila eða hálfa tölu frá 1 til 10.'));entry.gradeRanges.push(`${col(t.base)}8:${col(t.base)}${end}`);
   for(const m of t.mods){entry.validations.push({range:`${col(m.col)}8:${col(m.col)}${end}`,type:'list',list:'Lokið,Ólokið'});entry.statusRanges.push(`${col(m.col)}8:${col(m.col)}${end}`);}
   if(t.mods.length)entry.gradeRanges.push(`${col(t.result)}8:${col(t.result)}${end}`);
  }
@@ -165,9 +173,9 @@ function model(s){
   for(const t of tasks){
    const b=col(t.base)+r;put(entry,r,t.base,'','inputGrade');t.mods.forEach(m=>put(entry,r,m.col,'','input'));
    if(t.mods.length){
-    const bad=[`AND(NOT(ISBLANK(${b})),OR(NOT(ISNUMBER(${b})),${b}<1,${b}>10))`,...t.mods.map(m=>{const x=col(m.col)+r;return `AND(${x}<>"",${x}<>"Lokið",${x}<>"Ólokið")`;})];
+    const bad=[`AND(NOT(ISBLANK(${b})),NOT(${halfStepFormula(b)}))`,...t.mods.map(m=>{const x=col(m.col)+r;return `AND(${x}<>"",${x}<>"Lokið",${x}<>"Ólokið")`;})];
     const ds=t.mods.map((m,j)=>q('Stillingar',`$${col(6+j*2)}$${t.srow}`));
-    const badDelta=ds.map(d=>`OR(NOT(ISNUMBER(${d})),${d}<=0,${d}>5)`);
+    const badDelta=ds.map(d=>`NOT(${halfStepFormula(d,0.5,5)})`);
     f(entry,r,t.result,`IF(OR(${badDelta.join(',')}),"Ógild viðbót",IF(OR(${bad.join(',')}),"Ógild skráning",IF(OR(${[b,...t.mods.map(m=>col(m.col)+r)].map(x=>`${x}=""`).join(',')}),"",MIN(10,MAX(1,${b}+${t.mods.map((m,j)=>`IF(${col(m.col)}${r}="Lokið",${ds[j]},-${ds[j]})`).join('+')})))))`);
    }
   }
@@ -177,7 +185,7 @@ function model(s){
  const current=3+n,final=current+1,done=current+2,status=current+3;
  groups.widths={1:6,2:28};for(let i=3;i<=status;i++)groups.widths[i]=19;groups.widths[status]=24;
  merge(groups,2,1,status,'Einkunnir eftir námsflokkum','title');groups.heights[2]=28;
- note(groups,3,1,status,'Núverandi meðaltal er bráðabirgðamat. Lokaeinkunn birtist þegar allt mat hefur verið skráð.');
+ note(groups,3,1,status,'Meðaltalið byggist á heilum flokkseinkunnum og vægi þeirra. Lokaeinkunn birtist þegar allt vegið mat er skráð.');
  put(groups,5,2,'Flokkavægi','muted');put(groups,7,1,'Nr.','header');put(groups,7,2,'Nemandi','header');
  cats.forEach((c,i)=>{f(groups,5,3+i,catWeight(i),'percent');f(groups,7,3+i,catName(i),'header');});
  ['Núverandi meðaltal','Lokaeinkunn','Skráðir matsliðir','Staða'].forEach((v,i)=>put(groups,7,current+i,v,'header'));groups.heights[7]=45;
@@ -188,16 +196,17 @@ function model(s){
   f(groups,r,1,`'Skráning'!A${r}`,'integer');f(groups,r,2,`IF('Skráning'!B${r}="","",'Skráning'!B${r})`,'body');
   for(let ci=0;ci<n;ci++){
    const ts=tasks.filter(t=>t.ci===ci);
-   if(!ts.length){put(groups,r,3+ci,'','grade');continue;}
-   const rawBad=ts.map(t=>{const b=q('Skráning',`${col(t.base)}${r}`);return `AND(NOT(ISBLANK(${b})),OR(NOT(ISNUMBER(${b})),${b}<1,${b}>10))`;});
-   f(groups,r,3+ci,`IF(${aggregate(groups,r,rawBad,'OR')},"Ógild skráning",${avg(ts,r)})`);
+   if(!ts.length){put(groups,r,3+ci,'','integer');continue;}
+   const rawBad=ts.map(t=>{const b=q('Skráning',`${col(t.base)}${r}`);return `AND(NOT(ISBLANK(${b})),NOT(${halfStepFormula(b)}))`;});
+   f(groups,r,3+ci,`IF(${aggregate(groups,r,rawBad,'OR')},"Ógild skráning",${avg(ts,r)})`,'integer');
   }
   const marks=`C${r}:${col(2+n)}${r}`;
   const invalid=`(${sum(cats.map((c,i)=>`IF(AND(${catWeight(i)}>0,LEFT(${col(3+i)}${r},4)="Ógil"),1,0)`))})`;
   const num=sum(cats.map((c,i)=>`IF(ISNUMBER(${col(3+i)}${r}),${col(3+i)}${r}*${col(3+i)}$5,0)`));
   const den=sum(cats.map((c,i)=>`IF(ISNUMBER(${col(3+i)}${r}),${col(3+i)}$5,0)`));
   f(groups,r,current,`IF(${badCat},"Ógildar stillingar",IF(${invalid}>0,"Ógild skráning",IF(COUNT(${marks})=0,"",(${num})/(${den}))))`);
-  f(groups,r,done,sum(tasks.map(t=>`IF(${catWeight(t.ci)}>0,COUNT(${q('Skráning',`${col(t.result)}${r}`)}),0)`)),'integer');
+  const completed=tasks.map(t=>`IF(AND(${catWeight(t.ci)}>0,${halfStepFormula(q('Skráning', col(t.result)+r))}),1,0)`);
+  f(groups,r,done,aggregate(groups,r,completed,'SUM'),'integer');
   const activeCount=sum(cats.map((c,i)=>`IF(AND(${catWeight(i)}>0,ISNUMBER(${col(3+i)}${r})),1,0)`));
   // A zero-weight category may have a grade while all weighted categories are blank.
   const currentCell=groups.cells.find(x=>x.r===r&&x.c===current);
@@ -221,14 +230,14 @@ function model(s){
    const ts=tasks.filter(t=>t.ci===ci&&t.period===period);
    if(!ts.length){put(profile,r,3+i,'—','mutedCenter');return;}
    const selected=ts.map(t=>`INDEX(${entryRange(t.result)},${selectedRow})`);
-   const bad=selected.map(v=>`AND(${v}<>"",OR(NOT(ISNUMBER(${v})),${v}<1,${v}>10))`);
-   const valid=ts.map((t,j)=>`AND(ISNUMBER(${selected[j]}),${selected[j]}>=1,${selected[j]}<=10)`);
+   const valid=selected.map(v=>halfStepFormula(v));
+   const bad=selected.map((v,j)=>`AND(${v}<>"",NOT(${valid[j]}))`);
    const validCount=aggregate(profile,r,valid.map(x=>`IF(${x},1,0)`),'SUM');
    const invalidWeight=ts.map(t=>`OR(NOT(ISNUMBER(${w(t)})),${w(t)}<=0)`);
    // COUNT(INDEX(blank)) may count a coerced zero in Excel: use explicit validity, not COUNT here.
    f(profile,r,3+i,`IF(${aggregate(profile,r,invalidWeight,'OR')},"Ógilt vægi",IF(${aggregate(profile,r,bad,'OR')},"Ógild skráning",IF((${validCount})<>${ts.length},"",(${aggregate(profile,r,ts.map((t,j)=>`${selected[j]}*${w(t)}`),'SUM')})/(${sum(ts.map(w))}))))`);
   });
-  f(profile,r,gradeCol,lookup(gRange(3+ci)),'totalGrade');f(profile,r,weightCol,catWeight(ci),'percent');
+  f(profile,r,gradeCol,lookup(gRange(3+ci)),'totalInteger');f(profile,r,weightCol,catWeight(ci),'percent');
  }
  profile.gradeRanges.push(`C9:${col(gradeCol)}${8+n}`);
  let pr=10+n;
@@ -270,8 +279,19 @@ function xlsxParts(s,bundle){
   }).join('')}</row>`).join('');
   const v=sh.freeze,view=v?`<pane xSplit="${v.col}" ySplit="${v.row}" topLeftCell="${col(v.col+1)}${v.row+1}" activePane="bottomRight" state="frozen"/><selection pane="bottomRight" activeCell="${col(v.col+1)}${v.row+1}" sqref="${col(v.col+1)}${v.row+1}"/>`:'';
   const cf=(range,rules)=>`<conditionalFormatting sqref="${range}">${rules.map(r=>`<cfRule type="expression" dxfId="${r.d}" priority="${priority++}" stopIfTrue="1"><formula>${esc(r.f)}</formula></cfRule>`).join('')}</conditionalFormatting>`;
-  const cond=sh.gradeRanges.map(range=>cf(range,gradeRules(range))).join('')+sh.statusRanges.map(range=>{const a=range.split(':')[0];return cf(range,[{d:3,f:`${a}="Lokið"`},{d:0,f:`${a}="Ólokið"`}]);}).join('');
-  const validations=sh.validations.length?`<dataValidations count="${sh.validations.length}">${sh.validations.map(v=>`<dataValidation type="${v.type}" ${v.type==='list'?'':'operator="between"'} allowBlank="1" showErrorMessage="1" errorStyle="stop" errorTitle="Ógilt gildi" error="${v.type==='list'?'Veldu Lokið eða Ólokið.':`Skráðu tölu frá ${v.min} til ${v.max}.`}" sqref="${v.range}"><formula1>${esc(v.type==='list'?`"${v.list}"`:v.min)}</formula1>${v.type==='list'?'':`<formula2>${v.max}</formula2>`}</dataValidation>`).join('')}</dataValidations>`:'';
+  // Pasting can bypass Excel data validation. Mark invalid input before applying grade colours.
+  const invalidInputs=sh.validations.filter(v=>v.type==='custom').map(v=>{
+   const cell=v.range.split(':')[0];
+   return cf(v.range,[{d:6,f:`AND(NOT(ISBLANK(${cell})),NOT(${v.formula}))`}]);
+  }).join('');
+  const cond=invalidInputs+sh.gradeRanges.map(range=>cf(range,gradeRules(range))).join('')+sh.statusRanges.map(range=>{const a=range.split(':')[0];return cf(range,[{d:3,f:`${a}="Lokið"`},{d:0,f:`${a}="Ólokið"`}]);}).join('');
+  const validationRules=sh.validations.map(v=>{
+   const between=v.type==='decimal'||v.type==='whole';
+   const formula=between?v.min:v.type==='list'?`"${v.list}"`:v.formula;
+   const error=v.error||(v.type==='list'?'Veldu Lokið eða Ólokið.':`Skráðu tölu frá ${v.min} til ${v.max}.`);
+   return `<dataValidation type="${v.type}"${between?' operator="between"':''} allowBlank="1" showErrorMessage="1" errorStyle="stop" errorTitle="Ógilt gildi" error="${esc(error)}" sqref="${v.range}"><formula1>${esc(formula)}</formula1>${between?`<formula2>${v.max}</formula2>`:''}</dataValidation>`;
+  });
+  const validations=validationRules.length?`<dataValidations count="${validationRules.length}">${validationRules.join('')}</dataValidations>`:'';
   files[`xl/worksheets/sheet${i+1}.xml`]=`<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="${ns}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0">${view}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="23"/><cols>${Object.entries(sh.widths).map(([c,w])=>`<col min="${c}" max="${c}" width="${w}" customWidth="1"/>`).join('')}${sh.hiddenColumns?`<col min="${sh.hiddenColumns[0]}" max="${sh.hiddenColumns[1]}" hidden="1"/>`:''}</cols><sheetData>${cells}</sheetData>${sh.filter?`<autoFilter ref="${sh.filter}"/>`:''}${sh.merges.length?`<mergeCells count="${sh.merges.length}">${sh.merges.map(ref=>`<mergeCell ref="${ref}"/>`).join('')}</mergeCells>`:''}${cond}${validations}<pageMargins left="0.25" right="0.25" top="0.35" bottom="0.4" header="0.15" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>${esc('&R&B&P / &N')}</oddFooter></headerFooter></worksheet>`;
  });
  return files;
@@ -290,6 +310,6 @@ function zip(files){
  const size=central.reduce((s,c)=>s+c.length,0),end=write(22,[[0,0x06054b50,4],[8,Object.keys(files).length,2],[10,Object.keys(files).length,2],[12,size,4],[16,offset,4]]);
  const all=[...chunks,...central,end],out=new Uint8Array(all.reduce((n,a)=>n+a.length,0));let pos=0;for(const a of all){out.set(a,pos);pos+=a.length;}return out;
 }
-root.GradeBuilder={initial,presets,colors,validate,model,xlsxParts,zip,col,esc,clone,gradeRules};
+root.GradeBuilder={initial,presets,colors,validDelta,validate,model,xlsxParts,zip,col,esc,clone,gradeRules};
 })(typeof window==='undefined'?globalThis:window);
 

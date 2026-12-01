@@ -85,15 +85,21 @@ const fills=['#f5c3ca','#f8d4ae','#fff0b3','#d3ebd4','#dcd8f4','#cdecf5'];
 function previewPage(){
   const w=S.toWorkbook(state);
   const average=items=>{const weight=items.reduce((n,x)=>n+x.weight,0);return weight?items.reduce((n,x)=>n+x.v*x.weight,0)/weight:null;};
-  function cell(v){if(v===null)return '<td>—</td>';const color=fills[v<5?0:v<6?1:v<7?2:v<8?3:v<9?4:5];return demo?`<td style="background:${color}">${v.toFixed(1).replace('.',',')}</td>`:'<td></td>';}
+  function cell(value, whole=false){
+    if(value===null)return '<td>—</td>';
+    if(!demo)return '<td></td>';
+    const grade=whole?Math.round(value):value;
+    const color=fills[grade<5?0:grade<6?1:grade<7?2:grade<8?3:grade<9?4:5];
+    return `<td style="background:${color}">${grade.toFixed(whole?0:1).replace('.',',')}</td>`;
+  }
   const rows=w.categories.map((c,i)=>{
     const items=c.tasks.map((t,j)=>({...t,v:4.5+((i*3+j*2)%12)/2}));
-    return `<tr><th scope="row">${h(c.name)}</th>${w.periods.map(p=>cell(average(items.filter(t=>t.period===p)))).join('')}${cell(average(items))}<td>${fmt(c.weight)}%</td></tr>`;
+    return `<tr><th scope="row">${h(c.name)}</th>${w.periods.map(p=>cell(average(items.filter(t=>t.period===p)))).join('')}${cell(average(items),true)}<td>${fmt(c.weight)}%</td></tr>`;
   }).join('');
   return `<section class="preview-sheet"><div class="card-head preview-top rowbetween"><div><h2>${h(w.subject)} · ${h(w.grade)}</h2><p class="sub">${h(w.school)} · ${h(w.year)} · ${w.students} nemendur</p></div><label class="check"><input type="checkbox" data-choice="demo" ${demo?'checked':''}>Sýna sýniseinkunnir</label></div>
   <div class="matrix-wrap"><table class="matrix"><caption class="sr">Forskoðun einkunnamyndar eins nemanda</caption><thead><tr><th scope="col">Námsflokkur</th>${w.periods.map(p=>`<th scope="col">${h(p)}</th>`).join('')}<th scope="col">Einkunn flokks</th><th scope="col">Vægi</th></tr></thead><tbody>${rows}</tbody></table></div>
-  <div class="preview-notes">${demo?`<div class="legend">${['Undir 5','5–<6','6–<7','7–<8','8–<9','9–10'].map((v,i)=>`<span style="background:${fills[i]}">${v}</span>`).join('')}</div>`:''}<p class="note">Strik merkir að flokkurinn er ekki metinn á tímabilinu. Í Excel færðu auða reiti fyrir nöfn og einkunnir.</p>
-  <details class="statusline"><summary>Hvernig nota ég Excel-skjalið?</summary><p class="sub">Færðu nöfn og einkunnir í gula reiti á blaðinu <b>Skráning</b>. Á blaðinu <b>Einkunnamynd</b> velurðu númer nemanda til að sjá yfirlit hans. Á <b>Flokkar</b> sérðu vegið meðaltal og lokaeinkunn. Á <b>Stillingar</b> geturðu breytt heitum og vægi.</p><p class="note">Lokaeinkunn er námunduð að heilli tölu þegar allt vegið mat er skráð. Ef þú breytir fjölda verkefna eða tímabilum hér á síðunni þarftu að sækja nýtt skjal og færa fyrri skráningar yfir.</p></details></div></section>`;
+  <div class="preview-notes">${demo?`<div class="legend">${['Undir 5','5–<6','6–<7','7–<8','8–<9','9–10'].map((v,i)=>`<span style="background:${fills[i]}">${v}</span>`).join('')}</div>`:''}<p class="note">Tímabilin sýna vegin meðaltöl verkefna. Einkunn hvers flokks er námunduð að heilli tölu. Strik merkir að flokkurinn er ekki metinn á tímabilinu.</p>
+  <details class="statusline"><summary>Hvernig nota ég Excel-skjalið?</summary><p class="sub">Færðu nöfn og einkunnir í gula reiti á blaðinu <b>Skráning</b>. Á blaðinu <b>Einkunnamynd</b> velurðu númer nemanda til að sjá yfirlit hans. Á <b>Flokkar</b> sérðu vegið meðaltal og lokaeinkunn. Á <b>Stillingar</b> geturðu breytt heitum og vægi.</p><p class="note">Verkefnaeinkunnir eru heilar eða hálfar tölur frá 1 til 10. Vegið meðaltal hvers flokks er námundað að heilli tölu. Lokaeinkunn námsgreinar er vegið meðaltal heilu flokkseinkunnanna, námundað að heilli tölu þegar allt vegið mat er skráð. Ef þú breytir fjölda verkefna eða tímabilum hér á síðunni þarftu að sækja nýtt skjal og færa fyrri skráningar yfir.</p></details></div></section>`;
 }
 function showErrors(){
   const box=$('errors');
@@ -129,8 +135,8 @@ function settings(kind,index){
     $('dialog-title').textContent=t.name.trim()||`Verkefni ${index+1}`;
     const targets=state.categories.map((cat,i)=>({cat,i})).filter(({cat,i})=>i!==category&&!(t.linkId&&cat.tasks.some(x=>x.linkId===t.linkId)));
     const linked=t.linkId?state.categories.filter((cat,i)=>i!==category&&cat.tasks.some(x=>x.linkId===t.linkId)).map(cat=>cat.name):[];
-    $('dialog-content').innerHTML=`<h3>Viðbótarmat</h3><p class="sub">„Lokið“ hækkar einkunn verkefnisins og „Ólokið“ lækkar hana um valið gildi.</p>
-    <div class="modlist">${t.mods.map((m,i)=>`<div class="modrow"><label class="field">Heiti viðbótar<input data-mod="name" data-index="${i}" maxlength="60" value="${h(m.name)}"></label><label class="field">± gildi<input type="number" step="any" min="0.01" max="5" data-mod="delta" data-index="${i}" value="${h(m.delta)}"></label>${mini('mod-remove','×','Fjarlægja viðbót',i)}</div>`).join('')}</div>
+    $('dialog-content').innerHTML=`<h3>Viðbótarmat</h3><p class="sub">„Lokið“ hækkar einkunn verkefnisins og „Ólokið“ lækkar hana um valið gildi. Veldu gildi frá 0,5 til 5 í hálfum skrefum.</p>
+    <div class="modlist">${t.mods.map((m,i)=>`<div class="modrow"><label class="field">Heiti viðbótar<input data-mod="name" data-index="${i}" maxlength="60" value="${h(m.name)}"></label><label class="field">± gildi<input type="number" step="0.5" min="0.5" max="5" data-mod="delta" data-index="${i}" value="${h(m.delta)}"></label>${mini('mod-remove','×','Fjarlægja viðbót',i)}</div>`).join('')}</div>
     ${btn('mod-add','+ Bæta við viðbót',t.mods.length>=3?'disabled':'')}
     <hr class="divider"><h3>Meta verkefnið í fleiri flokkum</h3><p class="sub">Heiti og tímabil fylgjast að. Einkunn og vægi eru skráð sérstaklega í hvorum flokki.</p>
     ${linked.length?`<p class="note statusline">Einnig metið í ${h(linked.join(', '))}.</p>`:''}

@@ -84,7 +84,7 @@ function editIssues(s){
       if(!t.name.trim())add(`Skráðu heiti á verkefni ${j+1} í „${name}“.`,i,`task-${j}`);
       if(!t.periodId)add(`Veldu tímabil fyrir „${t.name.trim()||'verkefni '+(j+1)}“ í „${name}“.`,i,`term-${j}`);
       if(c.weighted&&(t.weight<=0||t.weight>1000))add(`Vægispunktar verkefnis ${j+1} í „${name}“ þurfa að vera stærri en 0 og mest 1000.`,i,`weight-${j}`);
-      if(t.mods.some(m=>!m.name.trim()||m.delta<=0||m.delta>5))add(`Yfirfarðu viðbætur við verkefni ${j+1} í „${name}“.`,i,`opts-${j}`);
+      if(t.mods.some(m=>!m.name.trim()||!G.validDelta(m.delta)))add(`Gefðu viðbótum við verkefni ${j+1} í „${name}“ heiti og gildi frá 0,5 til 5 í hálfum skrefum.`,i,`opts-${j}`);
     });
   });
   if(errors.length)return errors;
