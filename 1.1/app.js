@@ -82,23 +82,41 @@ function secondPage(){
   <p class="note kbd">Tab færir þig í næsta reit. Enter bætir við nýrri línu.</p></div></section></div>`;
 }
 const fills=['#f5c3ca','#f8d4ae','#fff0b3','#d3ebd4','#dcd8f4','#cdecf5'];
+function sampleGrades(workbook){
+  const marks=[6.5,7.5,8,7,8.5,6,9,9.5,5.5,10,4.5,5];
+  function roundedWeightedGrade(items){
+    let total=0, weight=0;
+    for(const item of items){
+      if(item.grade===null||!item.weight)continue;
+      total+=item.grade*item.weight;
+      weight+=item.weight;
+    }
+    return weight?Math.round(Number((total/weight).toPrecision(15))):null;
+  }
+  const categories=workbook.categories.map((category,ci)=>{
+    // A shared sample mark for tasks in one period gives a genuine half-step mean at any task weights.
+    const periods=workbook.periods.map((period,pi)=>{
+      const weight=category.tasks.filter(t=>t.period===period).reduce((sum,t)=>sum+t.weight,0);
+      return {weight,grade:weight?marks[(ci+pi)%marks.length]:null};
+    });
+    return {name:category.name,weight:category.weight,periods,grade:roundedWeightedGrade(periods)};
+  });
+  return {categories,final:roundedWeightedGrade(categories)};
+}
 function previewPage(){
   const w=S.toWorkbook(state);
-  const average=items=>{const weight=items.reduce((n,x)=>n+x.weight,0);return weight?items.reduce((n,x)=>n+x.v*x.weight,0)/weight:null;};
-  function cell(value, whole=false){
-    if(value===null)return '<td>—</td>';
+  const sample=sampleGrades(w);
+  function cell(grade){
+    if(grade===null)return '<td>—</td>';
     if(!demo)return '<td></td>';
-    const grade=whole?Math.round(value):value;
     const color=fills[grade<5?0:grade<6?1:grade<7?2:grade<8?3:grade<9?4:5];
-    return `<td style="background:${color}">${grade.toFixed(whole?0:1).replace('.',',')}</td>`;
+    return `<td style="background:${color}">${fmt(grade)}</td>`;
   }
-  const rows=w.categories.map((c,i)=>{
-    const items=c.tasks.map((t,j)=>({...t,v:4.5+((i*3+j*2)%12)/2}));
-    return `<tr><th scope="row">${h(c.name)}</th>${w.periods.map(p=>cell(average(items.filter(t=>t.period===p)))).join('')}${cell(average(items),true)}<td>${fmt(c.weight)}%</td></tr>`;
-  }).join('');
+  const rows=sample.categories.map(c=>`<tr><th scope="row">${h(c.name)}</th>${c.periods.map(p=>cell(p.grade)).join('')}${cell(c.grade)}<td>${fmt(c.weight)}%</td></tr>`).join('');
+  const finalRow=`<tfoot><tr><th scope="row" colspan="${w.periods.length+1}">Lokaeinkunn námsgreinar</th>${cell(sample.final)}<td>100%</td></tr></tfoot>`;
   return `<section class="preview-sheet"><div class="card-head preview-top rowbetween"><div><h2>${h(w.subject)} · ${h(w.grade)}</h2><p class="sub">${h(w.school)} · ${h(w.year)} · ${w.students} nemendur</p></div><label class="check"><input type="checkbox" data-choice="demo" ${demo?'checked':''}>Sýna sýniseinkunnir</label></div>
-  <div class="matrix-wrap"><table class="matrix"><caption class="sr">Forskoðun einkunnamyndar eins nemanda</caption><thead><tr><th scope="col">Námsflokkur</th>${w.periods.map(p=>`<th scope="col">${h(p)}</th>`).join('')}<th scope="col">Einkunn flokks</th><th scope="col">Vægi</th></tr></thead><tbody>${rows}</tbody></table></div>
-  <div class="preview-notes">${demo?`<div class="legend">${['Undir 5','5–<6','6–<7','7–<8','8–<9','9–10'].map((v,i)=>`<span style="background:${fills[i]}">${v}</span>`).join('')}</div>`:''}<p class="note">Tímabilin sýna vegin meðaltöl verkefna. Einkunn hvers flokks er námunduð að heilli tölu. Strik merkir að flokkurinn er ekki metinn á tímabilinu.</p>
+  <div class="matrix-wrap"><table class="matrix"><caption class="sr">Forskoðun einkunnamyndar eins nemanda</caption><thead><tr><th scope="col">Námsflokkur</th>${w.periods.map(p=>`<th scope="col">${h(p)}</th>`).join('')}<th scope="col">Einkunn flokks</th><th scope="col">Vægi</th></tr></thead><tbody>${rows}</tbody>${finalRow}</table></div>
+  <div class="preview-notes">${demo?`<div class="legend">${['Undir 5','5–<6','6–<7','7–<8','8–<9','9–10'].map((v,i)=>`<span style="background:${fills[i]}">${v}</span>`).join('')}</div>`:''}<p class="note">Í sýnidæminu fá verkefni í sama flokki á sama tímabili sömu einkunn. Lokaeinkunn námsgreinar er reiknuð úr heilum flokkseinkunnum og námunduð að heilli tölu. Strik merkir að flokkurinn er ekki metinn á tímabilinu.</p>
   <details class="statusline"><summary>Hvernig nota ég Excel-skjalið?</summary><p class="sub">Færðu nöfn og einkunnir í gula reiti á blaðinu <b>Skráning</b>. Á blaðinu <b>Einkunnamynd</b> velurðu númer nemanda til að sjá yfirlit hans. Á <b>Flokkar</b> sérðu vegið meðaltal og lokaeinkunn. Á <b>Stillingar</b> geturðu breytt heitum og vægi.</p><p class="note">Verkefnaeinkunnir eru heilar eða hálfar tölur frá 1 til 10. Vegið meðaltal hvers flokks er námundað að heilli tölu. Lokaeinkunn námsgreinar er vegið meðaltal heilu flokkseinkunnanna, námundað að heilli tölu þegar allt vegið mat er skráð. Ef þú breytir fjölda verkefna eða tímabilum hér á síðunni þarftu að sækja nýtt skjal og færa fyrri skráningar yfir.</p></details></div></section>`;
 }
 function showErrors(){

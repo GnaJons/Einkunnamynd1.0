@@ -219,6 +219,7 @@ input[type=checkbox] { accent-color: var(--active); width: 16px; height: 16px; }
 .matrix :is(th, td):last-child { border-right: 0; }
 .matrix th:first-child { width: 18%; text-align: left; padding-left: var(--pad); }
 .matrix thead th, .matrix tbody th { background: var(--label); }
+.matrix tfoot :is(th, td) { border-top: 2px solid var(--rule); background: var(--wash); font-weight: 700; }
 .preview-notes { padding: 12px var(--pad) 15px; }
 .legend { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 8px; gap: 2px; }
 .legend span { font-size: .8rem; padding: 3px 8px; }
