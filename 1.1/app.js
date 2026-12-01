@@ -2,7 +2,8 @@
 'use strict';
 const G=window.GradeBuilder, S=window.Setup, h=G.esc, $=id=>document.getElementById(id);
 const key='ggj-einkunnamynd-1.1', titles=['Námsgrein og tímabil','Námsflokkar og verkefni','Einkunnamynd og niðurhal'];
-const intros=['Hér setur þú upp námsmat fyrir eina námsgrein. Nöfn nemenda og einkunnir skráirðu í Excel eftir niðurhal.','Veldu námsflokk vinstra megin og skráðu verkefni hans í töfluna.','Yfirfarðu tímabilin og vægi flokkanna áður en þú sækir skjalið.'];
+const tabs=['Námsgrein og tímabil','Flokkar og verkefni','Forskoðun'];
+const intros=['Nöfn nemenda og einkunnir skráirðu í Excel eftir niðurhal.','Veldu námsflokk vinstra megin og skráðu verkefni hans í töfluna.','Yfirfarðu tímabilin og vægi flokkanna áður en þú sækir skjalið.'];
 const subjectOrder=['math','is','en','da','nature','sport','social','it','dance','drama','visual','music','home','design','textile','custom'];
 let state=S.fresh(), step=1, category=0, demo=true, errors=[], attempted=false, editTarget=null, dialogKind=null, dialogIndex=null, timer, stored=true;
 const undo=[],redo=[];
@@ -41,26 +42,26 @@ function focusId(id){
   if(el){el.focus();if(el.tagName==='INPUT'&&el.type==='text')el.select();}
 }
 function periodRows(){
-  return state.periods.map((p,i)=>`<div class="period-row"><span aria-hidden="true">${i+1}.</span>
+  return state.periods.map((p,i)=>`<div class="period-row"><span aria-hidden="true">${i+1}</span>
     <input id="period-${i}" data-period="${i}" aria-label="Heiti tímabils ${i+1}" maxlength="60" value="${h(p.name)}" placeholder="${i<3?'T.d. '+exampleNames[i]:'Heiti tímabils'}">
     <div class="mini-group">${mini('period-up','↑',`Færa tímabil ${i+1} upp`,i,i===0)}${mini('period-down','↓',`Færa tímabil ${i+1} niður`,i,i===state.periods.length-1)}${mini('period-remove','×',`Fjarlægja tímabil ${i+1}`,i,state.periods.length<=3)}</div></div>`).join('');
 }
 function groupField(label,id,value,max,extra=''){
-  return `<label class="field">${label}<input id="${id}" data-meta="${id}" maxlength="${max}" value="${h(value)}" ${extra}></label>`;
+  return `<label class="sheet-field"><span>${label}</span><input id="${id}" data-meta="${id}" maxlength="${max}" value="${h(value)}" ${extra}></label>`;
 }
 function firstPage(){
-  return `<div class="two"><section class="card card-pad"><h2>Námsgrein og hópur</h2><div class="section-fields">
-  <label class="field wide">Námsgrein<select id="subject-key" data-choice="subject">${option('','Veldu námsgrein',!state.subjectKey)}${subjectOrder.map(k=>option(k,k==='custom'?'Önnur námsgrein':G.presets[k].subject,state.subjectKey===k)).join('')}</select></label>
-  ${state.subjectKey==='custom'?`<label class="field wide">Heiti námsgreinar<input id="custom-subject" data-meta="subject" maxlength="80" value="${h(state.subject)}"></label>`:''}
+  return `<div class="sheet-pair setup-sheet"><section class="sheet-section"><h2 class="band">Námsgrein og hópur</h2><div class="field-rows">
+  <label class="sheet-field"><span>Námsgrein</span><select id="subject-key" data-choice="subject">${option('','Veldu námsgrein',!state.subjectKey)}${subjectOrder.map(k=>option(k,k==='custom'?'Önnur námsgrein':G.presets[k].subject,state.subjectKey===k)).join('')}</select></label>
+  ${state.subjectKey==='custom'?`<label class="sheet-field"><span>Heiti námsgreinar</span><input id="custom-subject" data-meta="subject" maxlength="80" value="${h(state.subject)}"></label>`:''}
   ${groupField('Bekkur eða hópur','grade',state.grade,60)}${groupField('Fjöldi nemenda','students',state.students||'',3,'type="number" min="1" max="200"')}
   ${groupField('Skólaár','year',state.year,40)}${groupField('Skóli','school',state.school,100)}
   </div>${state.subjectKey==='math'?`<div class="examples">${btn('math-example','Nota stærðfræðidæmi úr 10. bekk','class="under"')} <span class="note">8 tímabil með lotuverkefnum</span></div>`:''}</section>
-  <section class="card card-pad"><div class="rowbetween"><h2>Tímabil</h2><span class="counter">${state.periods.length} af 10</span></div><p class="sub">Skráðu 3–10 tímabil. Hvert tímabil verður einn dálkur í Excel.</p>
+  <section class="sheet-section"><h2 class="band">Tímabil</h2><p class="period-hint">Skráðu 3–10 tímabil í þeirri röð sem þau eiga að birtast.</p>
   <div class="period-list ${state.periods.length>5?'double':''}">${periodRows()}</div>${btn('period-add','+ Bæta við tímabili',`class="add" ${state.periods.length===10?'disabled':''}`)}</section></div>`;
 }
 function categoriesPanel(){
   const total=state.categories.reduce((n,c)=>n+c.weight,0);
-  return `<aside class="card"><div class="card-head"><h2>Námsflokkar</h2><p class="sub">Vægi í lokaeinkunn</p></div>
+  return `<aside class="sheet-section"><div class="card-head"><h2>Námsflokkar</h2><p class="sub">Vægi í lokaeinkunn</p></div>
   <div class="cat-list">${state.categories.map((c,i)=>btn('cat-select',`<span>${h(c.name||'Ónefndur flokkur')}</span><strong>${fmt(c.weight)}%</strong>`,`class="cat-choice" data-index="${i}" aria-pressed="${category===i}"`)).join('')}</div>
   <div class="cat-foot"><div class="rowbetween ${Math.abs(total-100)>.00001?'total-bad':''}"><span>Samtals</span><span>${fmt(total)}%</span></div>${btn('cat-add','+ Bæta við flokki',`class="add" ${state.categories.length>=12?'disabled':''}`)}
   ${total>0&&Math.abs(total-100)>.00001?btn('normalize','Jafna heildarvægi í 100%','class="under"'):''}</div></aside>`;
@@ -73,8 +74,8 @@ function taskRows(c){
 }
 function secondPage(){
   const c=current();
-  return `<div class="two edit-grid">${categoriesPanel()}<section class="card task-panel"><div class="card-head task-head"><div class="rowbetween"><h2>${h(c.name||'Ónefndur flokkur')}</h2>
-  ${btn('cat-settings','Stilla flokk','id="category-settings"')}</div><p class="sub">Verkefni og próf í þessum námsflokki</p></div>
+  return `<div class="sheet-pair edit-grid">${categoriesPanel()}<section class="sheet-section task-panel"><div class="card-head task-head"><div class="rowbetween"><h2>${h(c.name||'Ónefndur flokkur')}</h2>
+  ${btn('cat-settings','Stilla flokk','id="category-settings"')}</div></div>
   <div class="card-pad"><table class="task-table"><thead><tr><th scope="col">Heiti verkefnis eða prófs</th><th scope="col">Tímabil</th>${c.weighted?'<th class="num" scope="col">Vægi</th>':''}<th scope="col"><span class="sr">Valkostir</span></th></tr></thead><tbody>${taskRows(c)}</tbody></table>
   <div class="task-controls">${btn('task-add','+ Bæta við verkefni',`class="add" id="add-task" ${tasksCount()>=60?'disabled':''}`)}<label class="check"><input type="checkbox" data-choice="weighted" ${c.weighted?'checked':''}>Verkefnin vega misjafnt</label></div>
   ${c.weighted?'<p class="note statusline">Vægispunktar gilda innan flokksins. Verkefni með 20 punkta vegur tvöfalt á við verkefni með 10 punkta.</p>':''}
@@ -89,7 +90,7 @@ function previewPage(){
     const items=c.tasks.map((t,j)=>({...t,v:4.5+((i*3+j*2)%12)/2}));
     return `<tr><th scope="row">${h(c.name)}</th>${w.periods.map(p=>cell(average(items.filter(t=>t.period===p)))).join('')}${cell(average(items))}<td>${fmt(c.weight)}%</td></tr>`;
   }).join('');
-  return `<section class="card"><div class="card-head preview-top rowbetween"><div><h2>${h(w.subject)} · ${h(w.grade)}</h2><p class="sub">${h(w.school)} · ${h(w.year)} · ${w.students} nemendur</p></div><label class="check"><input type="checkbox" data-choice="demo" ${demo?'checked':''}>Sýna sýniseinkunnir</label></div>
+  return `<section class="preview-sheet"><div class="card-head preview-top rowbetween"><div><h2>${h(w.subject)} · ${h(w.grade)}</h2><p class="sub">${h(w.school)} · ${h(w.year)} · ${w.students} nemendur</p></div><label class="check"><input type="checkbox" data-choice="demo" ${demo?'checked':''}>Sýna sýniseinkunnir</label></div>
   <div class="matrix-wrap"><table class="matrix"><caption class="sr">Forskoðun einkunnamyndar eins nemanda</caption><thead><tr><th scope="col">Námsflokkur</th>${w.periods.map(p=>`<th scope="col">${h(p)}</th>`).join('')}<th scope="col">Einkunn flokks</th><th scope="col">Vægi</th></tr></thead><tbody>${rows}</tbody></table></div>
   <div class="preview-notes">${demo?`<div class="legend">${['Undir 5','5–<6','6–<7','7–<8','8–<9','9–10'].map((v,i)=>`<span style="background:${fills[i]}">${v}</span>`).join('')}</div>`:''}<p class="note">Strik merkir að flokkurinn er ekki metinn á tímabilinu. Í Excel færðu auða reiti fyrir nöfn og einkunnir.</p>
   <details class="statusline"><summary>Hvernig nota ég Excel-skjalið?</summary><p class="sub">Færðu nöfn og einkunnir í gula reiti á blaðinu <b>Skráning</b>. Á blaðinu <b>Einkunnamynd</b> velurðu númer nemanda til að sjá yfirlit hans. Á <b>Flokkar</b> sérðu vegið meðaltal og lokaeinkunn. Á <b>Stillingar</b> geturðu breytt heitum og vægi.</p><p class="note">Lokaeinkunn er námunduð að heilli tölu þegar allt vegið mat er skráð. Ef þú breytir fjölda verkefna eða tímabilum hér á síðunni þarftu að sækja nýtt skjal og færa fyrri skráningar yfir.</p></details></div></section>`;
@@ -101,7 +102,7 @@ function showErrors(){
   box.innerHTML=errors.length?`<strong>Áður en þú heldur áfram</strong><ul>${errors.map((err,i)=>`<li>${err.focus?btn('issue',h(err.message),`data-index="${i}"`):h(err.message)}</li>`).join('')}</ul>`:'';
 }
 function render(){
-  $('steps').innerHTML=titles.map((title,i)=>btn('go',`<span class="index" aria-hidden="true">${i+1<step?'✓':i+1}</span>${title}`,`data-index="${i+1}" aria-label="Skref ${i+1}, ${title}" ${i+1<step?'class="done"':''} ${i+1===step?'aria-current="step"':''}`)).join('');
+  $('steps').innerHTML=tabs.map((title,i)=>btn('go',title,`data-index="${i+1}" aria-label="Skref ${i+1}, ${title}" ${i+1===step?'aria-current="step"':''}`)).join('');
   $('title').textContent=titles[step-1];$('intro').textContent=intros[step-1];
   $('content').innerHTML=step===1?firstPage():step===2?secondPage():previewPage();
   $('back').hidden=step===1;$('next').textContent=step===3?'Sækja Excel-skjal':'Áfram';

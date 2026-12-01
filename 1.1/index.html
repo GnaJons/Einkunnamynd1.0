@@ -5,16 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Settu upp námsmat fyrir eina námsgrein og búðu til einkunnamynd í Excel.">
 <title>Einkunnamynd 1.1 · Hlíðaskóli</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=worksheet1">
 <script src="workbook.js" defer></script>
 <script src="workbook-style.js" defer></script>
 <script src="setup.js" defer></script>
-<script src="app.js" defer></script>
+<script src="app.js?v=worksheet1" defer></script>
 </head>
 <body>
 <header class="bar"><div class="wrap header-inner">
-  <div class="brand"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><strong>Einkunnamynd</strong><span class="version">1.1</span></div>
-  <div class="tools"><button id="open-config" class="text-button">Opna uppsetningu</button><button id="save-config">Vista uppsetningu</button>
+  <div class="brand"><strong>Einkunnamynd</strong><sup class="version">1.1</sup></div>
+  <div class="tools"><button id="open-config"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 19V6a1 1 0 0 1 1-1h6l2 2h7a1 1 0 0 1 1 1v2M3 19l2-8h17l-2 8z"/></svg>Opna uppsetningu</button>
+  <button id="save-config"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 3h13l4 4v14H3V4zM7 3v6h9V3M7 21v-8h10v8"/></svg>Vista uppsetningu</button>
   <input type="file" id="file" accept=".json,application/json" hidden></div>
 </div></header>
 <main class="wrap">
