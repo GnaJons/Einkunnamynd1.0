@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="is">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Settu upp námsmat fyrir eina námsgrein og búðu til einkunnamynd í Excel.">
+<title>Einkunnamynd 1.1 · Hlíðaskóli</title>
+<link rel="stylesheet" href="style.css">
+<script src="workbook.js" defer></script>
+<script src="workbook-style.js" defer></script>
+<script src="setup.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="bar"><div class="wrap header-inner">
+  <div class="brand"><span class="brand-icon" aria-hidden="true"><i></i><i></i><i></i></span><strong>Einkunnamynd</strong><span class="version">1.1</span></div>
+  <div class="tools"><button id="open-config" class="text-button">Opna uppsetningu</button><button id="save-config">Vista uppsetningu</button>
+  <input type="file" id="file" accept=".json,application/json" hidden></div>
+</div></header>
+<main class="wrap">
+<nav class="steps" aria-label="Skref í uppsetningu" id="steps"></nav>
+<div class="title-row"><div><h1 id="title" tabindex="-1"></h1><p id="intro"></p></div></div>
+<div id="content"></div>
+<div id="errors" role="alert" hidden></div>
+<footer class="action-bar"><div class="history"><button id="undo">Afturkalla</button><button id="redo">Endurgera</button><span id="saved"></span></div><div class="actions"><button id="back">Til baka</button><button id="next" class="primary">Áfram</button></div></footer>
+</main>
+<div id="notice" role="status" aria-live="polite"></div>
+<dialog id="options"><form method="dialog" class="dialog-top"><h2 id="dialog-title">Stillingar</h2><button aria-label="Loka stillingum">Loka</button></form><div id="dialog-content"></div></dialog>
+<noscript>Virkja þarf JavaScript til að setja upp námsmatið og sækja skjalið.</noscript>
+</body></html>
